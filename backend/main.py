@@ -12,21 +12,24 @@ load_dotenv()
 
 app = FastAPI(title="PANDU AI")
 
+# CORS Configuration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-    "http://localhost:5173",
-    "https://pandu-1jal271rh-manisha-828.vercel.app"
-],
+        "http://localhost:5173",
+        "https://pandu-1jal271rh-manisha-828.vercel.app",
+        "https://pandu-ai-alpha.vercel.app",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+# Gemini API Configuration
 api_key = os.getenv("GEMINI_API_KEY")
 
 if not api_key:
-    raise ValueError("Gemini API key not found in .env")
+    raise ValueError("Gemini API key not found")
 
 client = genai.Client(api_key=api_key)
 
@@ -42,6 +45,7 @@ def home():
 
 @app.post("/chat")
 def chat(request: ChatRequest):
+
     for attempt in range(3):
         try:
             response = client.models.generate_content(
@@ -75,7 +79,10 @@ User message: {request.message}
         except Exception as e:
             error = str(e)
 
-            if ("503" in error or "UNAVAILABLE" in error) and attempt < 2:
+            if (
+                ("503" in error or "UNAVAILABLE" in error)
+                and attempt < 2
+            ):
                 time.sleep(2 ** (attempt + 1))
                 continue
 
@@ -85,4 +92,7 @@ User message: {request.message}
                     detail="Pandu is temporarily busy. Please try again."
                 )
 
-            raise HTTPException(status_code=500, detail=error)
+            raise HTTPException(
+                status_code=500,
+                detail=error
+            )
