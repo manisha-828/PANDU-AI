@@ -1,6 +1,7 @@
 
 import os
 import time
+import logging
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -8,11 +9,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from google import genai
 
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("pandu-ai")
+
 load_dotenv()
 
 app = FastAPI(title="PANDU AI")
 
-# CORS Configuration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -25,7 +28,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Gemini API Configuration
 api_key = os.getenv("GEMINI_API_KEY")
 
 if not api_key:
@@ -46,8 +48,12 @@ def home():
 @app.post("/chat")
 def chat(request: ChatRequest):
 
+    start_time = time.perf_counter()
+
     for attempt in range(3):
         try:
+            gemini_start = time.perf_counter()
+
             response = client.models.generate_content(
                 model="gemini-3.8-flash",
                 contents=f"""
@@ -74,10 +80,22 @@ User message: {request.message}
 """
             )
 
+            gemini_time = time.perf_counter() - gemini_start
+            total_time = time.perf_counter() - start_time
+
+            logger.info(
+                "GEMINI_TIME=%.2fs TOTAL_TIME=%.2fs ATTEMPT=%s",
+                gemini_time,
+                total_time,
+                attempt + 1
+            )
+
             return {"reply": response.text}
 
         except Exception as e:
             error = str(e)
+
+            logger.exception("Gemini request failed")
 
             if (
                 ("503" in error or "UNAVAILABLE" in error)
@@ -94,5 +112,5 @@ User message: {request.message}
 
             raise HTTPException(
                 status_code=500,
-                detail=error
+                detail="Pandu could not process your request."
             )
